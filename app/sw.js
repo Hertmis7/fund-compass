@@ -1,5 +1,5 @@
 // 仅缓存本站入口，其他请求由应用按内容指纹管理。
-const key='fund-compass-home-1', home=new URL('./',self.registration.scope).href;
+const key='fund-compass-home-2', home=new URL('./',self.registration.scope).href;
 async function refreshHome(){
  const r=await fetch(home,{cache:'no-cache'});
  if(r.ok&&r.headers.get('content-type')?.includes('text/html')){
@@ -9,7 +9,7 @@ async function refreshHome(){
  return r
 }
 self.addEventListener('install',e=>e.waitUntil(refreshHome().then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('activate',e=>e.waitUntil(Promise.all([self.clients.claim(),caches.delete('fund-compass-home-1'),caches.delete('fund-compass-data-1')])));
 self.addEventListener('fetch',e=>{
  const u=new URL(e.request.url);
  if(e.request.mode!=='navigate'||![home,home+'index.html'].includes(u.origin+u.pathname)||u.search)return;

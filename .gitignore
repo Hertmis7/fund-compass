@@ -1,4 +1,5 @@
 /dist/
+/app/daily.gz
 __pycache__/
 *.pyc
 /app/*.json

@@ -63,6 +63,7 @@ def rank(s, key):
         ix = (8,9,10,11,13,24,14,15) if key=='kf' else (7,8,9,10,12,len(cells)-1,13,14)
         day = valid_day(cells[3])
         out[code] = dict(c=code,n=cells[1],p=cells[2],d=day,g=valid_day(cells[16 if key=='kf' else 15]),
+                         unit=num(cells[4]) if key!='hb' else None,dailyPct=num(cells[6]) if key=='kf' and day else None,
                          r=[num(cells[i]) if day else None for i in ix],src=key)
     return out
 
@@ -146,7 +147,8 @@ def fetch_one(code,kind):
     if kind=='risk':
         return risk_data(code,get(f'https://j5.dfcfw.com/sc/tfs/qt/v2.0.1/{code}.json'))
     if kind=='hist':
-        return history(get(f'https://danjuanfunds.com/djapi/fund/nav/history/{code}?size=1300&page=1'))
+        import series
+        return series.fetch(code,1300)
     raise ValueError('不支持的类型')
 
 def overlay(row,j):
@@ -196,6 +198,7 @@ def assemble(texts,market,bulk,extras,previous=None,ratings=None):
             records[code]=dict(c=code,n=names.get(code,['','',item['name']])[2],p='',d='',g='',r=[None]*8,src='list')
     prev={a['c']:a for a in (previous or {}).get('rows',[])}
     for code,row in records.items():
+        rankday=row['d']
         item=listings.get(code,{})
         typ=names.get(code,['','','',''])[3] or '未分类'
         kind=item.get('kind','')
@@ -213,7 +216,7 @@ def assemble(texts,market,bulk,extras,previous=None,ratings=None):
             elif old['d']==row['d'] and row['d']:
                 row['r']=[a if a is not None else b for a,b in zip(row['r'],old['r'])]
             for key in ['x','m','v','b']:row[key]=old[key]
-            for key in ('gradeNote','gradeAttempt'):
+            for key in ('gradeNote','gradeAttempt','ratios'):
                 if old.get(key):row[key]=old[key]
             if old.get('diff') and row['d']==old['d']:row['diff']=True
             include_level(row,old.get('grade'),old.get('gradeDay'),old.get('gradeSrc','单只资料'))
@@ -237,6 +240,7 @@ def assemble(texts,market,bulk,extras,previous=None,ratings=None):
         e=extras.get(code,{}) if not old or same_share(row,old) else {}
         if e.get('risk'):overlay(row,e['risk'])
         if e.get('info',{}).get('index'):row['i']=e['info']['index']
+        if rankday!=row['d']:row.pop('dailyPct',None)
         if ratings:include_level(row,ratings.get(code),date.today().isoformat(),'基金筛选')
     days=Counter(r['d'] for r in records.values() if r['d'])
     main,count=days.most_common(1)[0]
@@ -244,7 +248,7 @@ def assemble(texts,market,bulk,extras,previous=None,ratings=None):
         raise ValueError('数据缺失或时间倒退，未替换旧版本')
     details={k:v for k,v in extras.items() if k in records and (k not in prev or same_share(records[k],prev[k]))}
     return dict(rows=list(records.values()),details=details,main=main,retained=retained,stamp=datetime.now().strftime('%Y-%m-%d %H:%M'),
-                sample=bulk['sample_date'] if bulk else (previous or {}).get('sample',''),market=len(listings))
+                sample=bulk['sample_date'] if bulk else (previous or {}).get('sample',''),market=len(listings),**{k:previous[k] for k in ('indices','peer','seriesCount','ratioChecked') if previous and k in previous})
 
 def read_page():
     raw=PAGE.read_text(encoding='utf8')

@@ -4,7 +4,7 @@ const manifestURL='version.json', savedURL='./local-manifest-v1';
 const binURL=h=>h+'.bin';
 const assets=m=>[...Object.values(m.parts),...Object.values(m.extra)];
 function valid(m){
- return m?.schema===1&&m.meta?.rev&&m.count>10000&&assets(m).every(([h,n])=>/^[a-f0-9]{64}$/.test(h)&&n>0)
+ return m?.schema===2&&m.meta?.rev&&m.count>10000&&assets(m).every(([h,n])=>/^[a-f0-9]{64}$/.test(h)&&n>0)
 }
 async function readPart([h,size],cachedOnly=false){
  const url=binURL(h);
@@ -45,7 +45,7 @@ async function assemble(m,local=false){
    for(let i=0;i<m.count;i++)if(col[i]!==null)rows[i][field]=col[i]
   }
  }
- if(rows.some((r,i)=>!/^\d{6}$/.test(r.c)||i&&r.c<=rows[i-1].c||r.r?.length!==8||r.m?.length!==3||r.v?.length!==3))throw Error('列表异常');
+ if(rows.some((r,i)=>!/^\d{6}$/.test(r.c)||i&&r.c<=rows[i-1].c||r.r?.length!==8||r.m?.length!==3))throw Error('列表异常');
  return {...m.meta,rows,details:info}
 }
 function showData(m,pack){
@@ -88,6 +88,7 @@ async function checkLatest(manual=false){
   const res=await fetch(manifestURL,{cache:'no-store',signal:AbortSignal.timeout(20000)});
   if(!res.ok)throw Error();
   const m=await res.json();
+  if(m.schema>2){status('检测到新版页面，请重新打开基金罗盘。');return}
   if(!valid(m))throw Error();
   if(current&&(current.meta.rev===m.meta.rev||m.meta.main<db.main||m.meta.stamp<db.stamp)){
    if(manual)toast('已是最新发布版本');return
@@ -98,21 +99,27 @@ async function checkLatest(manual=false){
   if(current)$('syncTime').textContent='暂时无法检查更新 · 显示已保存数据';
   else status('基金列表暂时无法加载，请点击右上角“检查更新”重试。')
  }finally{
-  busyCheck=false;btn.disabled=false;btn.querySelector('span').textContent='检查更新'
+  busyCheck=false;btn.disabled=false;btn.querySelector('span').textContent='手动同步'
  }
 }
 async function enrich(c){
  if(!current||pending.has(c))return;
- const key=Number(c)%16,spec=current.extra[key];
- if(!spec||loads.get(key)===true)return;
+ const key=Number(c)%256,spec=current.extra[key];
+ if(!spec||loads.get(key)===true&&loads.has('common'))return;
  pending.set(c,true);
  if(drawer===c)detailView(c);
  try{
   if(!loads.has(key))loads.set(key,readPart(spec).then(values=>{
-   for(const [code,data] of Object.entries(values))Object.assign(detail[code]??={},data);
+   for(const [code,data] of Object.entries(values)){
+    if(data.daily?.length&&data.daily.some(v=>v[1]!=null))data.hist=(data.hist||[]).concat(data.daily);
+    Object.assign(detail[code]??={},data)
+   }
    loads.set(key,true)
   }));
-  await loads.get(key)
+  if(!loads.has('common'))loads.set('common',readPart(current.extra.common).then(x=>{
+   Object.assign(db,x);if(drawer&&!indexChoice)indexChoice=defaultIndex(map.get(drawer))
+  }).catch(()=>{loads.delete('common')}));
+  await Promise.all([loads.get('common'),loads.get(key)])
  }catch{loads.delete(key);toast('详情加载失败，请稍后重试')}
  finally{pending.delete(c);if(drawer===c)detailView(c);if(tab==='vs')renderCompare();flushQueued()}
 }
@@ -121,7 +128,7 @@ async function boot(){
  $('modal').addEventListener('close',flushQueued);
  let local;
  try{
-  cacheDB=await caches.open('fund-compass-data-1');
+  cacheDB=await caches.open('fund-compass-data-2');
   local=await (await cacheDB.match(savedURL))?.json();
   if(valid(local))showData(local,await assemble(local,true))
  }catch{}

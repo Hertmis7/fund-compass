@@ -22,22 +22,35 @@ raw=base64.b64decode(payload)
 # 仅供下次云端更新读取，浏览器不会请求这个文件。
 (out/'source.gz').write_bytes(raw)
 data=json.loads(gzip.decompress(raw))
+import shutil
+import series
+shutil.copyfile(series.TAIL,out/'recent.gz')
 rows=sorted(data.pop('rows'),key=lambda r:r['c'])
 details=data.pop('details')
 assert len({r['c'] for r in rows})==len(rows)
 parts={}
-groups={'names':'c n p g t k s i l alt src','returns':'d r','risk':'m v x b diff','grades':'grade gradeDay gradeSrc gradeAttempt gradeNote'}
-assert set().union(*(r.keys() for r in rows))<=set(' '.join(groups.values()).split())
+groups={'names':'c n p g t k s i l alt src','returns':'d r','risk':'m x b diff','ratios':'ratios','grades':'grade gradeDay gradeSrc gradeAttempt gradeNote'}
+assert set().union(*(r.keys() for r in rows))<=set(' '.join(groups.values()).split())|{'dailyPct','unit','v'}
 for key,fields in groups.items():
     cols=fields.split()
     parts[key]=asset([[r.get(k) for r in rows] for k in cols])
 parts['info']=asset({c:{'info':d['info']} for c,d in details.items() if 'info'in d})
-# 详情中的历史序列和仓位按代码末位分组，点开后才读取。
-extra={}
-for i in range(16):
-    obj={c:{k:v for k,v in d.items() if k!='info'} for c,d in details.items() if int(c)%16==i}
-    if obj:extra[str(i)]=asset(obj)
-m=dict(schema=1,meta=data,parts=parts,extra=extra,columns=groups,count=len(rows))
+# 原有长序列与新日收益按日期衔接，图表只在用户查看详情时读取对应分组。
+extra={'common':asset({k:data.pop(k,{}) for k in ('indices','peer')})}
+recent=series.load(series.TAIL)
+shards=[{} for i in range(256)]
+for c,d in details.items():
+    shards[int(c)%256][c]={k:v for k,v in d.items() if k!='info'}
+for i,obj in enumerate(shards):
+    for c,h in series.group(i,recent).items():
+        if not h:continue
+        d=obj.setdefault(c,{})
+        d['daily']=h
+        old=d.get('hist',[])
+        d['hist']=[v for v in old if v[0]<h[0][0]]
+    extra[str(i)]=asset(obj)
+    shards[i]=None
+m=dict(schema=2,meta=data,parts=parts,extra=extra,columns=groups,count=len(rows))
 (out/'version.json').write_text(dump(m),encoding='utf8')
 def replace(start,end,repl):
     global after
@@ -52,8 +65,8 @@ after=after.replace("()=>location.reload()","()=>checkLatest(true)")
 after=after.replace('符合条件</div>','符合条件的基金代码</div>').replace('份</small></div><small class="counts">','个</small></div><small class="counts">')
 after=after.replace('以上为云端','各类份额按代码分别统计，同一基金可能有多个代码。以上为云端')
 replace(" $('autotoggle').onchange=", "function exportRows()", " $('update').onclick=()=>checkLatest(true);paintSync(offlineSummary());\n}\n")
-after=after.replace('刷新页面','检查更新')
-before=before.replace('刷新页面','检查更新').replace('正在读取基金数据…','正在打开基金列表…')
+after=after.replace('刷新页面','手动同步')
+before=before.replace('刷新页面','手动同步').replace('正在读取基金数据…','正在打开基金列表…')
 loader=(root/'app/client.js').read_text('utf8')
 html=before+after+'const initial='+dump(m).replace('<','\\u003c')+';\n'+loader+'\n</script></body></html>'
 assert 'function asTime' in html and 'function initSync' in html
