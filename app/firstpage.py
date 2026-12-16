@@ -12,7 +12,12 @@ def render(rows,script):
         r=bycode.get(c)
         if not r:continue
         grade=['暂无评级','低风险','中低风险','中风险','中高风险','高风险'][r.get('grade')or 0]
-        items.append(f"""<tr><td class="left"><button class="name" data-wait="{c}">{html.escape(r['n'])}</button><small>{c} · {grade}</small></td>
+        a,b=(r.get('trade') or ['',''])[:2]
+        flags=''
+        if a=='暂停申购':flags+='<span class="stateFlag stateBuy">暂停申购</span>'
+        if b=='暂停赎回':flags+='<span class="stateFlag stateSell">暂停赎回</span>'
+        if a in ('限大额','限大额申购'):flags+='<span class="stateFlag stateLimit">限大额申购</span>'
+        items.append(f"""<tr><td class="left"><button class="name" data-wait="{c}">{html.escape(r['n'])}</button><small>{c} · {grade}</small>{flags}</td>
 <td class="left"><div class="dir">{html.escape(r['i']or r['t'])}</div></td><td>{num(r['r'][0])}</td><td>{num(r['r'][1])}</td>
 <td>{num(r['r'][3])}</td><td>{r['d'] or '—'}</td></tr>""")
     return """<section class="panel" id="initialList" hidden>
@@ -21,6 +26,7 @@ def render(rows,script):
 <div class="roll"><table><thead><tr><th>基金名称 / 代码</th><th class="left">投资方向</th><th>近1月</th><th>近3月</th><th>近1年</th><th>净值日</th></tr></thead><tbody>"""+''.join(items)+"""</tbody></table></div></section>
 <style>
 #initialList{overflow:hidden}
+#initialList td:first-child{white-space:normal}
 #initialList td:first-child,#initialList th:first-child{width:29%;text-align:left;padding:9px 18px}
 #initialList .name,#initialList .dir{white-space:normal;text-align:left;overflow:visible;overflow-wrap:anywhere;text-overflow:clip;max-width:100%;min-width:140px}
 #initialList .dir{max-width:300px}

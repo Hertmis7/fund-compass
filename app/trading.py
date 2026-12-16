@@ -45,24 +45,12 @@ def update(pack,report):
     stamp=datetime.now().isoformat(timespec='minutes')
     rows={r['c']:r for r in pack['rows']}
     left=apply(pack,states,stamp)
-    s=requests.Session()
-    s.headers.update(fd.HEADERS)
-    errors=0
-    for i,c in enumerate(left[:850]):
-        row=rows[c]
-        if row.get('trade') and row['trade'][3][:10]==stamp[:10]:continue
-        if i%100==0:report('核对申赎表未覆盖的代码 '+str(i)+' / '+str(len(left)))
-        try:
-            time.sleep(.2)
-            res=s.get('https://j5.dfcfw.com/sc/tfs/qt/v2.0.1/'+c+'.json',timeout=(5,10))
-            if res.status_code in (403,429,503):break
-            res.raise_for_status()
-            j=res.json()['JJXQ']['Datas']
-            if j['FCODE']!=c or j['SHORTNAME']!=row['n']:continue
-            a,b=fd.txt(j.get('SGZT')),fd.txt(j.get('SHZT'))
-            if a or b:row['trade']=[a,b,'',datetime.now().isoformat(timespec='minutes'),'单只资料']
-            errors=0
-        except (KeyError,TypeError,requests.RequestException,ValueError):
-            errors+=1
-            if errors>=6:break
-
+    import batch
+    def query(c):
+        res=requests.get('https://j5.dfcfw.com/sc/tfs/qt/v2.0.1/'+c+'.json',headers=fd.HEADERS,timeout=(5,10))
+        res.raise_for_status()
+        j=res.json()['JJXQ']['Datas']
+        if j['FCODE']!=c or j['SHORTNAME']!=rows[c]['n']:return None
+        return fd.txt(j.get('SGZT')),fd.txt(j.get('SHZT'))
+    for c,v in batch.collect(left[:850],query,report,'核对申赎表未覆盖的代码'):
+        if v and any(v):rows[c]['trade']=[*v,'',datetime.now().isoformat(timespec='minutes'),'单只资料']

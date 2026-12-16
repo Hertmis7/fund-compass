@@ -41,8 +41,11 @@ recent=series.load(series.TAIL)
 shards=[{} for i in range(256)]
 for c,d in details.items():
     shards[int(c)%256][c]=d.copy()
+bycode={r['c']:r for r in rows}
 for i,obj in enumerate(shards):
     for c,h in series.group(i,recent).items():
+        if c not in bycode:continue
+        h=series.current(bycode[c],h)
         if not h:continue
         d=obj.setdefault(c,{})
         d['daily']=h

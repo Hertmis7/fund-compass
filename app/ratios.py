@@ -52,7 +52,10 @@ def window(history,months,end,minimum):
             round(calmar,4) if calmar is not None else None,n,str(start),round(draw*100,4)]
 
 def calculate(history):
-    if not history:return None
+    n=len(history)
+    while n and history[n-1][1] is None:n-=1
+    if not n:return None
+    if n<len(history):history=history[:n]
     try:
         end=date.fromisoformat(history[-1][0])
         if end>date.today():return None
