@@ -17,7 +17,7 @@ jobs:
   publish:
     environment:
       name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
+      url: https://hertmis7.github.io/fund-compass/
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -39,6 +39,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: public
+      - name: 等待发布文件可用
+        run: sleep 15
       - id: publish
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.publish.outcome == 'failure'
+        run: sleep 30
+      - if: steps.publish.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
