@@ -44,7 +44,7 @@ def add_profiles(pack,profiles):
     for r in pack['rows']:
         c=r['c']
         if c not in profiles:continue
-        bench,index,org,indexcode,birth=profiles[c]
+        bench,index,org,indexcode,birth=profiles[c][:5]
         if birth and r.get('g') and r['g']!=birth:continue
         if index and not r.get('i'):r['i']=index
         if bench or index or org:

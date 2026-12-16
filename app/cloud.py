@@ -20,7 +20,8 @@ if codes:
     reason=gf.run(codes,lambda item:live.apply_grade(rows[item['c']],item))
     if reason:print(reason)
     pack['lastFill']=live.now()
-import series
+import series,trading
+trading.update(pack,print)
 # 按已发布的增量文件接续净值，日序列基础分片随项目发布。
 history=requests.get('https://hertmis7.github.io/fund-compass/recent.gz',timeout=120,headers={'Cache-Control':'no-cache'})
 history.raise_for_status()

@@ -1,10 +1,20 @@
 // 首先显示浏览器已核验的完整版本，再在后台核对小型版本清单。
+let waitingCode='';
+const previewTimer=setTimeout(()=>{
+ if(!current)$('initialList').hidden=false
+},300);
+$('initialList').onclick=e=>{
+ const code=e.target.closest('[data-wait]')?.dataset.wait;
+ if(!code)return;
+ waitingCode=code;
+ $('fetchHint').textContent='已选 '+code+'，列表载入后自动打开详情';
+};
 let cacheDB,current,busyCheck=false,queued,loads=new Map();
 const manifestURL='version.json', savedURL='./local-manifest-v1';
 const binURL=h=>h+'.bin';
 const assets=m=>[...Object.values(m.parts),...Object.values(m.extra)];
 function valid(m){
- return m?.schema===2&&m.meta?.rev&&m.count>10000&&assets(m).every(([h,n])=>/^[a-f0-9]{64}$/.test(h)&&n>0)
+ return m?.schema===3&&m.meta?.rev&&m.count>10000&&assets(m).every(([h,n])=>/^[a-f0-9]{64}$/.test(h)&&n>0)
 }
 async function readPart([h,size],cachedOnly=false){
  const url=binURL(h);
@@ -31,7 +41,11 @@ async function assemble(m,local=false){
  let size=0;
  const values=await Promise.all(Object.entries(m.parts).map(async ([key,spec])=>{
   const v=await readPart(spec,local);
-  if(!current&&!local)$('asof').textContent='正在加载基金列表　'+(++size)+' / '+Object.keys(m.parts).length;
+  if(!current){
+    const count=Object.keys(m.parts).length;
+    $('asof').textContent='主要净值日 '+m.meta.main+' · 正在加载基金列表　'+(++size)+' / '+count;
+    document.querySelector('#loadTrack span').style.width=(size/count*100)+'%'
+  }
   return [key,v]
  }));
  const rows=Array.from({length:m.count},()=>({}));
@@ -60,7 +74,11 @@ function showData(m,pack){
  selectOptions('detailtype','全部细分类型',types);
  $('detailtype').value=types.includes(f)?f:'';
  status('');
- if(first){setTab('all');initSync()}
+ if(first){
+  clearTimeout(previewTimer);$('initialList').remove();
+  setTab('all');initSync();
+  if(waitingCode&&map.has(waitingCode)){detailView(waitingCode);enrich(waitingCode)}
+ }
  else{setAsOf();redraw();paintSync(offlineSummary());if(tab==='vs')vs.forEach(c=>enrich(c));toast('基金数据已更新')}
  $('syncTime').textContent='云端定时更新 · 北京时间 08:30 / 22:00';
 }
@@ -81,6 +99,7 @@ async function rememberManifest(m){
 }
 async function checkLatest(manual=false){
  if(busyCheck)return;
+ if(!current&&manual){location.reload();return}
  busyCheck=true;
  const btn=$('update');btn.disabled=true;
  if(manual)btn.querySelector('span').textContent='正在检查…';
@@ -88,7 +107,7 @@ async function checkLatest(manual=false){
   const res=await fetch(manifestURL,{cache:'no-store',signal:AbortSignal.timeout(20000)});
   if(!res.ok)throw Error();
   const m=await res.json();
-  if(m.schema>2){status('检测到新版页面，请重新打开基金罗盘。');return}
+  if(m.schema>3){status('检测到新版页面，请重新打开基金罗盘。');return}
   if(!valid(m))throw Error();
   if(current&&(current.meta.rev===m.meta.rev||m.meta.main<db.main||m.meta.stamp<db.stamp)){
    if(manual)toast('已是最新发布版本');return
@@ -128,7 +147,7 @@ async function boot(){
  $('modal').addEventListener('close',flushQueued);
  let local;
  try{
-  cacheDB=await caches.open('fund-compass-data-2');
+  cacheDB=await caches.open('fund-compass-data-3');
   local=await (await cacheDB.match(savedURL))?.json();
   if(valid(local))showData(local,await assemble(local,true))
  }catch{}

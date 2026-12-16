@@ -216,7 +216,7 @@ def assemble(texts,market,bulk,extras,previous=None,ratings=None):
             elif old['d']==row['d'] and row['d']:
                 row['r']=[a if a is not None else b for a,b in zip(row['r'],old['r'])]
             for key in ['x','m','v','b']:row[key]=old[key]
-            for key in ('gradeNote','gradeAttempt','ratios'):
+            for key in ('gradeNote','gradeAttempt','ratios','trade'):
                 if old.get(key):row[key]=old[key]
             if old.get('diff') and row['d']==old['d']:row['diff']=True
             include_level(row,old.get('grade'),old.get('gradeDay'),old.get('gradeSrc','单只资料'))
@@ -248,7 +248,7 @@ def assemble(texts,market,bulk,extras,previous=None,ratings=None):
         raise ValueError('数据缺失或时间倒退，未替换旧版本')
     details={k:v for k,v in extras.items() if k in records and (k not in prev or same_share(records[k],prev[k]))}
     return dict(rows=list(records.values()),details=details,main=main,retained=retained,stamp=datetime.now().strftime('%Y-%m-%d %H:%M'),
-                sample=bulk['sample_date'] if bulk else (previous or {}).get('sample',''),market=len(listings),**{k:previous[k] for k in ('indices','peer','seriesCount','ratioChecked') if previous and k in previous})
+                sample=bulk['sample_date'] if bulk else (previous or {}).get('sample',''),market=len(listings),**{k:previous[k] for k in ('indices','peer','seriesCount','ratioChecked','tradeChecked') if previous and k in previous})
 
 def read_page():
     raw=PAGE.read_text(encoding='utf8')

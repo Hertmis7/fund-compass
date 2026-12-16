@@ -29,18 +29,18 @@ rows=sorted(data.pop('rows'),key=lambda r:r['c'])
 details=data.pop('details')
 assert len({r['c'] for r in rows})==len(rows)
 parts={}
-groups={'names':'c n p g t k s i l alt src','returns':'d r','risk':'m x b diff','ratios':'ratios','grades':'grade gradeDay gradeSrc gradeAttempt gradeNote'}
+groups={'names':'c n p g t k s i l alt src','returns':'d r','risk':'m x b diff','ratios':'ratios','trade':'trade','grades':'grade gradeDay gradeSrc gradeAttempt gradeNote'}
 assert set().union(*(r.keys() for r in rows))<=set(' '.join(groups.values()).split())|{'dailyPct','unit','v'}
 for key,fields in groups.items():
     cols=fields.split()
     parts[key]=asset([[r.get(k) for r in rows] for k in cols])
-parts['info']=asset({c:{'info':d['info']} for c,d in details.items() if 'info'in d})
+# 基金档案与历史走势同组读取。
 # 原有长序列与新日收益按日期衔接，图表只在用户查看详情时读取对应分组。
 extra={'common':asset({k:data.pop(k,{}) for k in ('indices','peer')})}
 recent=series.load(series.TAIL)
 shards=[{} for i in range(256)]
 for c,d in details.items():
-    shards[int(c)%256][c]={k:v for k,v in d.items() if k!='info'}
+    shards[int(c)%256][c]=d.copy()
 for i,obj in enumerate(shards):
     for c,h in series.group(i,recent).items():
         if not h:continue
@@ -50,13 +50,13 @@ for i,obj in enumerate(shards):
         d['hist']=[v for v in old if v[0]<h[0][0]]
     extra[str(i)]=asset(obj)
     shards[i]=None
-m=dict(schema=2,meta=data,parts=parts,extra=extra,columns=groups,count=len(rows))
+m=dict(schema=3,meta=data,parts=parts,extra=extra,columns=groups,count=len(rows))
 (out/'version.json').write_text(dump(m),encoding='utf8')
 def replace(start,end,repl):
     global after
     i=after.index(start)
     after=after[:i]+repl+after[after.index(end,i):]
-replace('async function enrich(', 'let syncState=', '')
+replace('async function enrich(', 'async function downloadXlsx(', '')
 replace('async function decodePack(', 'function offlineSummary()', '')
 replace('async function loadManual()', 'function initSync()', '')
 replace('async function boot(){','boot().catch', '')
@@ -67,9 +67,11 @@ after=after.replace('以上为云端','各类份额按代码分别统计，同�
 replace(" $('autotoggle').onchange=", "function exportRows()", " $('update').onclick=()=>checkLatest(true);paintSync(offlineSummary());\n}\n")
 after=after.replace('刷新页面','手动同步')
 before=before.replace('刷新页面','手动同步').replace('正在读取基金数据…','正在打开基金列表…')
+import firstpage
+before=before.replace('<div id="screen" hidden>',firstpage.render(rows,after)+'<div id="screen" hidden>')
 loader=(root/'app/client.js').read_text('utf8')
 html=before+after+'const initial='+dump(m).replace('<','\\u003c')+';\n'+loader+'\n</script></body></html>'
-assert 'function asTime' in html and 'function initSync' in html
+assert 'function asTime' in html and 'function initSync' in html and 'async function downloadXlsx' in html
 (out/'index.html').write_text(html,encoding='utf8')
 (out/'sw.js').write_text((root/'app/sw.js').read_text('utf8'),encoding='utf8')
 print('首页',len(html.encode('utf8')),'列表与筛选',[(k,v[1])for k,v in parts.items()])
